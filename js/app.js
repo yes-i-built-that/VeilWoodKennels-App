@@ -4,8 +4,8 @@
   let dogs = [], settings = VWK.defaultSettings(), query = '', filter = '', toastTimer;
   const DRAFT = 'vwk-draft';
 
-  const head = `<svg viewBox="0 0 120 120" aria-hidden="true"><path fill="#b9d9d6" d="M0 0h120v120H0z"/><path fill="#d9472b" d="M18 120c3-24 20-35 42-35s39 11 42 35z"/><path fill="#fff" d="M50 104h20v9H50z"/><path fill="#8a5a3c" d="M33 38c0-18 54-18 54 0l3 24c0 20-14 34-30 34S30 82 30 62z"/><path fill="#5b3826" d="M36 28C20 26 14 44 18 66c2 10 12 8 14-2zM84 28c16-2 22 16 18 38-2 10-12 8-14-2z"/><path fill="#f3e3d3" d="M55 26h10l3 30c12 3 14 14 11 22-4 11-34 11-38 0-3-8-1-19 11-22z"/><path fill="#251c18" d="M51 62c0-6 18-6 18 0 0 5-5 9-9 9s-9-4-9-9z"/><path fill="none" stroke="#251c18" stroke-width="2.5" stroke-linecap="round" d="M60 70v6m-9 2c3 4 9 3 9-2 0 5 6 6 9 2"/><circle cx="45" cy="50" r="4" fill="#251c18"/><circle cx="75" cy="50" r="4" fill="#251c18"/></svg>`;
-  const pic = d => d.photo ? `<img src="${d.photo}" alt="${esc(d.name)}">` : head;
+  const paw = '<img class="paw" src="icons/paw.png" alt="">';
+  const pic = d => d.photo ? `<img src="${d.photo}" alt="${esc(d.name)}">` : paw;
   const niceDate = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }); };
   const plural = n => `${n} dog${n === 1 ? '' : 's'}`;
   const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
@@ -38,7 +38,7 @@
   }
   function listView() {
     if (!dogs.length) {
-      main.innerHTML = `<section class="empty"><div class="art">${head}</div><div><h1>Add your first dog</h1><p>Start with a call name. Everything else is optional, and you can come back to it any time.</p><p class="row"><a class="btn main" href="#new">Add a dog</a><a class="btn" href="#options">Import a file</a></p></div></section>`;
+      main.innerHTML = `<section class="empty"><div class="art">${paw}</div><div><h1>Add your first dog</h1><p>Start with a call name. Everything else is optional, and you can come back to it any time.</p><p class="row"><a class="btn main" href="#new">Add a dog</a><a class="btn" href="#options">Import a file</a></p></div></section>`;
       return;
     }
     main.innerHTML = `<div class="wrap"><div class="title"><h1>${esc(settings.kennel || 'Your dogs')}</h1><a class="btn main" href="#new">Add a dog</a></div>
