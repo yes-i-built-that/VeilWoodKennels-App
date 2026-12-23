@@ -8,6 +8,7 @@ VWK.categories = {
 };
 
 VWK.statuses = ['Prospect', 'In training', 'Working', 'On a break', 'Retired', 'Companion'];
+VWK.sexes = ['Male', 'Female'];
 VWK.sizes = ['Small', 'Medium', 'Large', 'Giant'];
 VWK.coats = ['Short', 'Medium', 'Long', 'Double coat', 'Curly', 'Wire', 'Hairless'];
 
@@ -36,7 +37,7 @@ VWK.sections = [
   ] },
   { title: 'More about them', fields: [
     { key: 'fullName', label: 'Show name', type: 'text' },
-    { key: 'pronouns', label: 'Pronouns', type: 'text' },
+    { key: 'sex', label: 'Sex', type: 'select', options: VWK.sexes },
     { key: 'birthday', label: 'Birthday', type: 'date' },
     { key: 'gotchaDay', label: 'Gotcha day', type: 'date' }
   ] },
