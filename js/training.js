@@ -17,7 +17,7 @@
 
   const row = (s, withDog) => {
     const { esc, niceDate, photoType } = UI(), pics = s.media.filter(photoType).length;
-    const small = [s.style, count(pics, 'photo'), count(s.media.length - pics, 'video')].filter(Boolean).join(' · ');
+    const small = [s.sessionType, count(pics, 'photo'), count(s.media.length - pics, 'video')].filter(Boolean).join(' · ');
     return `<li><a href="#log-${s.id}"><p>${niceDate(s.date)}</p><h3>${withDog ? `${esc(dogOf(s)?.name)}: ` : ''}${esc(title(s))}</h3>${s.focus && s.skills.length ? `<p>${esc(s.skills.map(k => k.name).join(', '))}</p>` : ''}<p class="tags">${s.result ? `<span class="patch">${esc(s.result)}</span>` : ''}${small ? `<span>${esc(small)}</span>` : ''}</p></a></li>`;
   };
 
@@ -98,7 +98,15 @@
     const labels = [...new Set(sessions().flatMap(x => x.custom.map(c => c.label)))];
     const skillRow = (k = {}) => { const i = ++n; return `<div class="line skill"><div class="field"><label for="sk-${i}">Skill</label><input id="sk-${i}" list="skill-list" maxlength="200" autocomplete="off" value="${esc(k.name)}"></div><div class="field"><label for="st-${i}">Stage</label><select id="st-${i}"><option value="">Not set</option>${VWK.stages.map(x => `<option${x === k.stage ? ' selected' : ''}>${x}</option>`).join('')}</select></div><button type="button" class="drop" aria-label="Remove this skill">Remove</button></div>`; };
     const customRow = (c = {}) => { const i = ++n; return `<div class="line own"><div class="field"><label for="cl-${i}">Field name</label><input id="cl-${i}" list="label-list" maxlength="200" autocomplete="off" value="${esc(c.label)}"></div><div class="field"><label for="cv-${i}">Details</label><input id="cv-${i}" autocomplete="off" value="${esc(c.value)}"></div><button type="button" class="drop" aria-label="Remove this field">Remove</button></div>`; };
-    const group = x => `<details${x.open || (s && x.fields.some(f => v[f.key])) ? ' open' : ''}><summary>${x.title}</summary><div class="grid">${x.fields.map(f => input(f, v[f.key])).join('')}</div></details>`;
+    const split = t => (t || '').split(',').map(x => x.trim()).filter(Boolean);
+    const tags = f => {
+      const on = new Set(split(v[f.key]).map(x => x.toLowerCase()));
+      const all = [...new Map([...sessions().flatMap(x => split(x[f.key])), ...split(v[f.key]), ...f.options].map(x => [x.toLowerCase(), x])).entries()];
+      const at = k => { const i = f.options.findIndex(o => o.toLowerCase() === k); return i < 0 ? 999 : i; };
+      return `<fieldset class="wide choose" data-tags="${f.key}"><legend>${f.label}</legend><div class="chips">${all.sort((a, b) => at(a[0]) - at(b[0])).map(([k, x], i) => `<label for="t-${f.key}-${i}"><input type="checkbox" id="t-${f.key}-${i}" value="${esc(x)}"${on.has(k) ? ' checked' : ''}><span>${esc(x)}</span></label>`).join('')}</div><div class="field"><label for="o-${f.key}">Anything else (separate with commas)</label><input id="o-${f.key}" type="text" autocomplete="off"></div></fieldset>`;
+    };
+    const readTags = () => Object.fromEntries([...form.querySelectorAll('[data-tags]')].map(b => [b.dataset.tags, [...new Map([...[...b.querySelectorAll(':checked')].map(c => c.value), ...split(b.querySelector('[type=text]').value)].map(x => [x.toLowerCase(), x])).values()].join(', ')]));
+    const group = x => `<details${x.open || (s && x.fields.some(f => v[f.key])) ? ' open' : ''}><summary>${x.title}</summary><div class="grid">${x.fields.map(f => f.type === 'tags' ? tags(f) : input(f, v[f.key])).join('')}</div></details>`;
     const [first, ...rest] = VWK.sessionSections;
     main.innerHTML = `<form class="wrap edit" id="form"><h1>${s ? 'Edit session' : 'Log a session'}</h1>
       ${draft ? '<p class="note">Your unsaved changes were brought back. <button type="button" id="undraft">Discard them</button></p>' : ''}
@@ -111,7 +119,7 @@
       <div class="bar"><button class="main" id="save">Save</button><button type="button" id="cancel">Cancel</button></div></form>`;
     const form = $('form');
     const lines = (sel, a, b) => [...form.querySelectorAll(sel)].map(l => { const [x, y] = l.querySelectorAll('input,select'); return { [a]: x.value, [b]: y.value }; }).filter(x => x[a].trim() || x[b].trim());
-    const values = () => ({ ...Object.fromEntries(new FormData(form)), skills: lines('.skill', 'name', 'stage'), custom: lines('.own', 'label', 'value'), media });
+    const values = () => ({ ...Object.fromEntries(new FormData(form)), ...readTags(), skills: lines('.skill', 'name', 'stage'), custom: lines('.own', 'label', 'value'), media });
     const keep = () => { dirty = true; try { localStorage.setItem(DRAFT, JSON.stringify({ key, values: values() })); } catch { /* draft is optional */ } };
     const addShot = m => {
       const box = document.createElement('div'); box.className = 'item'; box.innerHTML = '<div class="shot">Loading…</div><button type="button">Remove</button>';

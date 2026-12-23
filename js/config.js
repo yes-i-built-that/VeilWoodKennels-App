@@ -75,13 +75,18 @@ VWK.sessionSections = [
     { key: 'dogId', label: 'Dog', type: 'dog', required: true },
     { key: 'date', label: 'Date', type: 'date', required: true },
     { key: 'focus', label: 'Session focus', type: 'text' },
-    { key: 'style', label: 'Training style', type: 'select', options: ['Hands-on', 'Narrated', 'Both'] }
+    { key: 'sessionType', label: 'Session type', type: 'select', options: ['Basic obedience', 'Task training', 'Public access', 'Socialization', 'Handling and grooming', 'Group class', 'Evaluation', 'Fun and enrichment'] }
   ] },
   { title: 'How it went', open: true, fields: [
-    { key: 'result', label: "Handler's call", type: 'select', options: ['Excellent', 'Good', 'Mixed', 'Needs more practice'] },
+    { key: 'result', label: 'Session rating', type: 'select', options: ['Excellent', 'Good', 'Mixed', 'Needs more practice'] },
     { key: 'mood', label: "Dog's mood", type: 'select', options: ['Focused', 'Happy', 'Calm', 'Excitable', 'Distracted', 'Tired', 'Stubborn', 'Nervous'] },
     { key: 'distraction', label: 'Distraction level', type: 'select', options: ['None', 'Low', 'Medium', 'High'] },
     { key: 'notes', label: 'Notes', type: 'area' }
+  ] },
+  /* tags: tap to choose several, or type others. Typed ones are offered again next time. */
+  { title: 'Gear and tools', fields: [
+    { key: 'gear', label: 'Gear used', type: 'tags', options: ['Vest', 'Harness', 'Flat collar', 'Martingale collar', 'Head halter', 'Standard leash', 'Hands-free leash', 'Long line', 'Patches', 'Boots', 'Bandana'] },
+    { key: 'tools', label: 'Training tools used', type: 'tags', options: ['Treats', 'Treat pouch', 'Clicker', 'Marker word', 'Whistle', 'Tug', 'Ball', 'Target stick', 'Place mat', 'Platform', 'Cones'] }
   ] },
   { title: 'More details', fields: [
     { key: 'time', label: 'Start time', type: 'time' },
