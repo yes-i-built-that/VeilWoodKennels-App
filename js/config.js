@@ -38,7 +38,7 @@ VWK.sections = [
   { title: 'More about them', fields: [
     { key: 'fullName', label: 'Show name', type: 'text' },
     { key: 'sex', label: 'Sex', type: 'select', options: VWK.sexes },
-    { key: 'birthday', label: 'Birthday', type: 'date' },
+    { key: 'birthday', label: 'Date of birth', type: 'date' },
     { key: 'gotchaDay', label: 'Gotcha day', type: 'date' }
   ] },
   { title: 'Work', fields: [
