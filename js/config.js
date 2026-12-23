@@ -35,7 +35,7 @@ VWK.sections = [
     { key: 'status', label: 'Status', type: 'select', options: VWK.statuses }
   ] },
   { title: 'More about them', fields: [
-    { key: 'fullName', label: 'Full name', type: 'text' },
+    { key: 'fullName', label: 'Show name', type: 'text' },
     { key: 'pronouns', label: 'Pronouns', type: 'text' },
     { key: 'birthday', label: 'Birthday', type: 'date' },
     { key: 'gotchaDay', label: 'Gotcha day', type: 'date' }
