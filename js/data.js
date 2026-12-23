@@ -1,6 +1,6 @@
 /* Pure data rules: cleaning, backups and merging. No page or storage code here. */
 (() => {
-  const FORMAT = 2; // 1: dogs only. 2: adds training sessions.
+  const FORMAT = 3; // 1: dogs only. 2: adds training sessions. 3: adds gear.
   const text = (v, max = 10000) => typeof v === 'string' ? v.slice(0, max) : '';
   const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
   const isPhoto = v => typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
@@ -26,8 +26,18 @@
     if (!/^\d{1,4}$/.test(s.minutes)) s.minutes = '';
     s.skills = pairs(raw.skills, 'name', 'stage');
     s.custom = pairs(raw.custom, 'label', 'value');
+    /* Gear used, with its name kept in case the item is removed later. */
+    s.items = (Array.isArray(raw.items) ? raw.items : []).filter(i => i && isId(i.id) && VWK.gearKinds.includes(i.kind)).map(i => ({ id: i.id, kind: i.kind, name: text(i.name, 200) }));
     s.media = (Array.isArray(raw.media) ? raw.media : []).filter(m => m && isId(m.id) && /^(image|video)\/[\w.+-]+$/.test(m.type)).map(m => ({ id: m.id, type: m.type, name: text(m.name, 200), size: stamp(m.size) }));
     return s;
+  };
+  VWK.cleanGear = raw => {
+    if (!raw || typeof raw !== 'object' || !isId(raw.id) || !text(raw.name).trim()) return null;
+    const g = { id: raw.id, createdAt: stamp(raw.createdAt), updatedAt: stamp(raw.updatedAt), photo: isPhoto(raw.photo) ? raw.photo : '' };
+    for (const f of VWK.gearFields) g[f.key] = f.type === 'date' ? (isDate(raw[f.key]) ? raw[f.key] : '') : text(raw[f.key]).trim();
+    if (!VWK.gearKinds.includes(g.kind)) g.kind = VWK.gearKinds[0];
+    if (!isId(g.dogId)) g.dogId = '';
+    return g;
   };
   VWK.newestFirst = (a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.createdAt - a.createdAt;
   /* A dog's current stage in each skill is the one from the newest session that set it. */
@@ -52,7 +62,7 @@
     return s;
   };
 
-  VWK.makeBackup = (dogs, settings, sessions = []) => JSON.stringify({ app: 'vwk-dogs', format: FORMAT, exportedAt: new Date().toISOString(), dogs, sessions, ...(settings ? { settings } : {}) }, null, 1);
+  VWK.makeBackup = (dogs, settings, sessions = [], gear = []) => JSON.stringify({ app: 'vwk-dogs', format: FORMAT, exportedAt: new Date().toISOString(), dogs, sessions, gear, ...(settings ? { settings } : {}) }, null, 1);
 
   VWK.readBackup = json => {
     let d;
@@ -62,10 +72,11 @@
     const dogs = d.dogs.map(VWK.cleanDog).filter(Boolean);
     const has = new Set(dogs.map(x => x.id)), rawSessions = Array.isArray(d.sessions) ? d.sessions : [];
     const sessions = rawSessions.map(VWK.cleanSession).filter(s => s && has.has(s.dogId));
-    return { dogs, sessions, skipped: d.dogs.length - dogs.length + rawSessions.length - sessions.length, settings: d.settings ? VWK.cleanSettings(d.settings) : null };
+    const rawGear = Array.isArray(d.gear) ? d.gear : [], gear = rawGear.map(VWK.cleanGear).filter(Boolean);
+    return { dogs, sessions, gear, skipped: d.dogs.length - dogs.length + rawSessions.length - sessions.length + rawGear.length - gear.length, settings: d.settings ? VWK.cleanSettings(d.settings) : null };
   };
 
-  /* For dogs or sessions. Same one in both places: the most recently edited one wins. */
+  /* For dogs, sessions or gear. Same one in both places: the most recently edited one wins. */
   VWK.planMerge = (current, incoming) => {
     const mine = new Map(current.map(d => [d.id, d])), plan = { added: [], updated: [], kept: [] };
     for (const d of new Map(incoming.map(d => [d.id, d])).values()) {

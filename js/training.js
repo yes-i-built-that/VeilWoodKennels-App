@@ -15,7 +15,7 @@
   const dogOf = s => UI().dogs().find(d => d.id === s.dogId);
   const title = s => s.focus || s.skills.map(k => k.name).join(', ') || 'Training session';
 
-  const row = (s, withDog) => {
+  const row = T.row = (s, withDog) => {
     const { esc, niceDate, photoType } = UI(), pics = s.media.filter(photoType).length;
     const small = [s.sessionType, count(pics, 'photo'), count(s.media.length - pics, 'video')].filter(Boolean).join(' · ');
     return `<li><a href="#log-${s.id}"><p>${niceDate(s.date)}</p><h3>${withDog ? `${esc(dogOf(s)?.name)}: ` : ''}${esc(title(s))}</h3>${s.focus && s.skills.length ? `<p>${esc(s.skills.map(k => k.name).join(', '))}</p>` : ''}<p class="tags">${s.result ? `<span class="patch">${esc(s.result)}</span>` : ''}${small ? `<span>${esc(small)}</span>` : ''}</p></a></li>`;
@@ -40,7 +40,7 @@
       <ul class="logs" id="logs"></ul><p><button id="more">Show more</button></p></div>`;
     const draw = () => {
       const q = query.trim().toLowerCase();
-      const list = sessions().filter(s => (!dogId || s.dogId === dogId) && (!q || [dogOf(s)?.name, ...VWK.sessionFields.filter(f => f.key !== 'dogId').map(f => s[f.key]), ...s.skills.map(k => k.name), ...s.custom.flatMap(c => [c.label, c.value])].join(' ').toLowerCase().includes(q))).sort(VWK.newestFirst);
+      const list = sessions().filter(s => (!dogId || s.dogId === dogId) && (!q || [dogOf(s)?.name, ...VWK.sessionFields.filter(f => f.key !== 'dogId').map(f => s[f.key]), ...s.skills.map(k => k.name), ...s.items.map(VWK.gear.nameOf), ...s.custom.flatMap(c => [c.label, c.value])].join(' ').toLowerCase().includes(q))).sort(VWK.newestFirst);
       $('logs').innerHTML = list.slice(0, shown).map(s => row(s, true)).join('') || '<li class="none">No sessions match.</li>';
       $('more').hidden = list.length <= shown;
     };
@@ -68,7 +68,7 @@
   /* ---------- One session ---------- */
   function sessionView(s) {
     const { $, main, esc, niceDate, ask, go, toast, failed, sessions, setSessions, route } = UI(), dog = dogOf(s);
-    const show = f => f.key === 'date' ? '' : f.key === 'dogId' ? '' : f.key === 'time' && s.time ? niceTime(s.time) : f.key === 'minutes' && s.minutes ? count(+s.minutes, 'minute') : f.key === 'focus' ? '' : s[f.key];
+    const show = f => f.key === 'date' ? '' : f.key === 'dogId' ? '' : f.key === 'time' && s.time ? niceTime(s.time) : f.key === 'minutes' && s.minutes ? count(+s.minutes, 'minute') : f.key === 'focus' ? '' : f.type === 'tags' ? [...s.items.filter(i => i.kind === f.kind).map(VWK.gear.nameOf), s[f.key]].filter(Boolean).join(', ') : s[f.key];
     const dl = rows => `<dl>${rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`;
     const parts = VWK.sessionSections.map(x => [x.title, x.fields.map(f => [f.label, show(f)]).filter(r => r[1])]);
     parts.splice(1, 0, ['Skills practiced', s.skills.map(k => [k.name, k.stage || 'Practiced'])]);
@@ -103,9 +103,18 @@
       const on = new Set(split(v[f.key]).map(x => x.toLowerCase()));
       const all = [...new Map([...sessions().flatMap(x => split(x[f.key])), ...split(v[f.key]), ...f.options].map(x => [x.toLowerCase(), x])).entries()];
       const at = k => { const i = f.options.findIndex(o => o.toLowerCase() === k); return i < 0 ? 999 : i; };
-      return `<fieldset class="wide choose" data-tags="${f.key}"><legend>${f.label}</legend><div class="chips">${all.sort((a, b) => at(a[0]) - at(b[0])).map(([k, x], i) => `<label for="t-${f.key}-${i}"><input type="checkbox" id="t-${f.key}-${i}" value="${esc(x)}"${on.has(k) ? ' checked' : ''}><span>${esc(x)}</span></label>`).join('')}</div><div class="field"><label for="o-${f.key}">Anything else (separate with commas)</label><input id="o-${f.key}" type="text" autocomplete="off"></div></fieldset>`;
+      const any = UI().gear().some(g => g.kind === f.kind);
+      return `<fieldset class="wide choose" data-tags="${f.key}"><legend>${f.label}</legend><div class="chips" data-items="${f.kind}"></div>
+        <details${any && !on.size ? '' : ' open'}><summary>${any ? 'Not in your gear list' : 'General'}</summary><div class="chips">${all.sort((a, b) => at(a[0]) - at(b[0])).map(([k, x], i) => `<label for="t-${f.key}-${i}"><input type="checkbox" id="t-${f.key}-${i}" value="${esc(x)}"${on.has(k) ? ' checked' : ''}><span>${esc(x)}</span></label>`).join('')}</div><div class="field"><label for="o-${f.key}">Anything else (separate with commas)</label><input id="o-${f.key}" type="text" autocomplete="off"></div></details></fieldset>`;
     };
-    const readTags = () => Object.fromEntries([...form.querySelectorAll('[data-tags]')].map(b => [b.dataset.tags, [...new Map([...[...b.querySelectorAll(':checked')].map(c => c.value), ...split(b.querySelector('[type=text]').value)].map(x => [x.toLowerCase(), x])).values()].join(', ')]));
+    const readTags = () => Object.fromEntries([...form.querySelectorAll('[data-tags]')].map(b => [b.dataset.tags, [...new Map([...[...b.querySelectorAll(':checked')].filter(c => !c.closest('[data-items]')).map(c => c.value), ...split(b.querySelector('[type=text]').value)].map(x => [x.toLowerCase(), x])).values()].join(', ')]));
+    /* Your own gear, for the chosen dog. Redrawn when the dog changes, keeping what is ticked. */
+    const chosen = new Map((v.items || []).map(i => [i.id, i]));
+    const drawItems = () => form.querySelectorAll('[data-items]').forEach(box => {
+      const list = VWK.gear.choices(box.dataset.items, $('f-dogId').value, chosen);
+      box.hidden = !list.length;
+      box.innerHTML = list.map(g => `<label for="i-${g.id}"><input type="checkbox" id="i-${g.id}" value="${g.id}"${chosen.has(g.id) ? ' checked' : ''}><span>${esc(g.name)}</span></label>`).join('');
+    });
     const group = x => `<details${x.open || (s && x.fields.some(f => v[f.key])) ? ' open' : ''}><summary>${x.title}</summary><div class="grid">${x.fields.map(f => f.type === 'tags' ? tags(f) : input(f, v[f.key])).join('')}</div></details>`;
     const [first, ...rest] = VWK.sessionSections;
     main.innerHTML = `<form class="wrap edit" id="form"><h1>${s ? 'Edit session' : 'Log a session'}</h1>
@@ -119,7 +128,7 @@
       <div class="bar"><button class="main" id="save">Save</button><button type="button" id="cancel">Cancel</button></div></form>`;
     const form = $('form');
     const lines = (sel, a, b) => [...form.querySelectorAll(sel)].map(l => { const [x, y] = l.querySelectorAll('input,select'); return { [a]: x.value, [b]: y.value }; }).filter(x => x[a].trim() || x[b].trim());
-    const values = () => ({ ...Object.fromEntries(new FormData(form)), ...readTags(), skills: lines('.skill', 'name', 'stage'), custom: lines('.own', 'label', 'value'), media });
+    const values = () => ({ ...Object.fromEntries(new FormData(form)), ...readTags(), items: [...chosen.values()], skills: lines('.skill', 'name', 'stage'), custom: lines('.own', 'label', 'value'), media });
     const keep = () => { dirty = true; try { localStorage.setItem(DRAFT, JSON.stringify({ key, values: values() })); } catch { /* draft is optional */ } };
     const addShot = m => {
       const box = document.createElement('div'); box.className = 'item'; box.innerHTML = '<div class="shot">Loading…</div><button type="button">Remove</button>';
@@ -128,7 +137,13 @@
       $('media').append(box); fill(box.firstChild, m);
     };
     media.forEach(addShot);
-    form.oninput = e => { if (e.target.id !== 'files') keep(); };
+    drawItems();
+    $('f-dogId').onchange = drawItems;
+    form.oninput = e => {
+      const box = e.target.closest('[data-items]'), g = box && UI().gear().find(x => x.id === e.target.value);
+      if (g) { if (e.target.checked) chosen.set(g.id, { id: g.id, kind: g.kind, name: g.name }); else chosen.delete(g.id); }
+      if (e.target.id !== 'files') keep();
+    };
     form.addEventListener('click', e => { if (e.target.classList.contains('drop')) { e.target.closest('.line').remove(); keep(); } });
     const add = (box, html) => { $(box).insertAdjacentHTML('beforeend', html); $(box).lastElementChild.querySelector('input').focus(); };
     $('addskill').onclick = () => add('skills', skillRow());
@@ -159,7 +174,7 @@
       if (busy) return toast('Your photos or videos are still loading. Try again in a moment.');
       const vals = values(), now = Date.now(), unnamed = [...form.querySelectorAll('.own')].find(l => { const [a, b] = l.querySelectorAll('input'); return !a.value.trim() && b.value.trim(); });
       if (unnamed) { unnamed.closest('details').open = true; unnamed.querySelector('input').focus(); return toast('Give your own field a name, or remove it.'); }
-      const next = VWK.cleanSession({ ...vals, id: s?.id || VWK.newId(), createdAt: s?.createdAt || now, updatedAt: now });
+      const next = VWK.cleanSession({ ...vals, items: vals.items.map(i => ({ ...i, name: VWK.gear.nameOf(i) })), id: s?.id || VWK.newId(), createdAt: s?.createdAt || now, updatedAt: now });
       busy++;
       try { await VWK.store.saveSession(next); } catch (err) { busy--; return failed(err); }
       setSessions([...sessions().filter(x => x.id !== next.id), next]); clearDraft();

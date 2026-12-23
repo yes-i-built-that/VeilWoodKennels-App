@@ -5,7 +5,7 @@ const V = globalThis.VWK, dog = (id, name, updatedAt = 1) => V.cleanDog({ id, na
 test('backup round trip keeps every field', () => {
   const d = V.cleanDog({ id: 'a', name: 'Rex', photo: 'data:image/png;base64,AAAA', createdAt: 1, updatedAt: 2, ...Object.fromEntries(V.fields.filter(f => f.key !== 'name').map(f => [f.key, f.type === 'date' ? '2024-02-03' : 'x ' + f.key])) });
   const s = { ...V.defaultSettings(), kennel: 'K' };
-  assert.deepEqual(V.readBackup(V.makeBackup([d], s)), { dogs: [d], sessions: [], skipped: 0, settings: s });
+  assert.deepEqual(V.readBackup(V.makeBackup([d], s)), { dogs: [d], sessions: [], gear: [], skipped: 0, settings: s });
 });
 test('bad files are refused and bad records skipped', () => {
   assert.throws(() => V.readBackup('nope')); assert.throws(() => V.readBackup('{}'));
@@ -49,4 +49,11 @@ test('zip files: ours, compressed ones, and damaged ones', async () => {
   assert.ok(Buffer.from(await (await (await V.readZip(new Blob([fs.readFileSync(b)]))).get('f/media/x.mp4')()).arrayBuffer()).equals(data));
   await assert.rejects(V.readZip(zip.slice(0, 4e6)));
   fs.rmSync(dir, { recursive: true });
+});
+
+test('gear round trip, and sessions keep the gear used', () => {
+  const g = V.cleanGear({ id: 'g1', name: 'Red vest', kind: 'Gear', dogId: 'a', condition: 'Good', acquired: '2026-01-01' });
+  const s = ses('s1', { items: [{ id: 'g1', kind: 'Gear', name: 'Red vest' }, { id: 'g2', kind: 'nope' }] });
+  const r = V.readBackup(V.makeBackup([dog('a', 'A')], null, [s], [g, { id: 'bad' }]));
+  assert.deepEqual(r.gear, [g]); assert.equal(r.skipped, 1); assert.deepEqual(r.sessions[0].items, [{ id: 'g1', kind: 'Gear', name: 'Red vest' }]);
 });

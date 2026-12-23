@@ -85,8 +85,8 @@ VWK.sessionSections = [
   ] },
   /* tags: tap to choose several, or type others. Typed ones are offered again next time. */
   { title: 'Gear and tools', fields: [
-    { key: 'gear', label: 'Gear used', type: 'tags', options: ['Vest', 'Harness', 'Flat collar', 'Martingale collar', 'Head halter', 'Standard leash', 'Hands-free leash', 'Long line', 'Patches', 'Boots', 'Bandana'] },
-    { key: 'tools', label: 'Training tools used', type: 'tags', options: ['Treats', 'Treat pouch', 'Clicker', 'Marker word', 'Whistle', 'Tug', 'Ball', 'Target stick', 'Place mat', 'Platform', 'Cones'] }
+    { key: 'gear', label: 'Gear used', type: 'tags', kind: 'Gear', options: ['Vest', 'Harness', 'Flat collar', 'Martingale collar', 'Head halter', 'Standard leash', 'Hands-free leash', 'Long line', 'Patches', 'Boots', 'Bandana'] },
+    { key: 'tools', label: 'Training tools used', type: 'tags', kind: 'Training tool', options: ['Treats', 'Treat pouch', 'Clicker', 'Marker word', 'Whistle', 'Tug', 'Ball', 'Target stick', 'Place mat', 'Platform', 'Cones'] }
   ] },
   { title: 'More details', fields: [
     { key: 'time', label: 'Start time', type: 'time' },
@@ -98,3 +98,19 @@ VWK.sessionSections = [
   ] }
 ];
 VWK.sessionFields = VWK.sessionSections.flatMap(s => s.fields);
+
+/* ---------- Gear and training tools ---------- */
+VWK.gearKinds = ['Gear', 'Training tool'];
+/* Suggestions for the Type box, taken from the session lists above. */
+VWK.gearTypes = Object.fromEntries(VWK.sessionFields.filter(f => f.type === 'tags').map(f => [f.kind, f.options]));
+VWK.gearFields = [
+  { key: 'name', label: 'Name', type: 'text', required: true },
+  { key: 'kind', label: 'Kind', type: 'choice', options: VWK.gearKinds },
+  { key: 'type', label: 'Type', type: 'text' },
+  { key: 'dogId', label: 'Used by', type: 'owner' },
+  { key: 'color', label: 'Color', type: 'text' },
+  { key: 'size', label: 'Size', type: 'text' },
+  { key: 'condition', label: 'Condition', type: 'select', options: ['New', 'Good', 'Worn', 'Needs repair', 'Retired'] },
+  { key: 'acquired', label: 'Date acquired', type: 'date' },
+  { key: 'notes', label: 'Notes', type: 'area' }
+];
