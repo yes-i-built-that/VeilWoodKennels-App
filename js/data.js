@@ -1,6 +1,6 @@
 /* Pure data rules: cleaning, backups and merging. No page or storage code here. */
 (() => {
-  const FORMAT = 1;
+  const FORMAT = 2; // 1: dogs only. 2: adds training sessions.
   const text = (v, max = 10000) => typeof v === 'string' ? v.slice(0, max) : '';
   const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
   const isPhoto = v => typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
@@ -17,6 +17,31 @@
     return dog;
   };
 
+  const pairs = (list, a, b) => (Array.isArray(list) ? list : []).slice(0, 200).map(x => ({ [a]: text(x?.[a], 200).trim(), [b]: text(x?.[b]).trim() })).filter(x => x[a]);
+  VWK.cleanSession = raw => {
+    if (!raw || typeof raw !== 'object' || !isId(raw.id) || !isId(raw.dogId) || !isDate(raw.date)) return null;
+    const s = { id: raw.id, createdAt: stamp(raw.createdAt), updatedAt: stamp(raw.updatedAt) };
+    for (const f of VWK.sessionFields) s[f.key] = text(raw[f.key]).trim();
+    if (!/^\d{2}:\d{2}$/.test(s.time)) s.time = '';
+    if (!/^\d{1,4}$/.test(s.minutes)) s.minutes = '';
+    s.skills = pairs(raw.skills, 'name', 'stage');
+    s.custom = pairs(raw.custom, 'label', 'value');
+    s.media = (Array.isArray(raw.media) ? raw.media : []).filter(m => m && isId(m.id) && /^(image|video)\/[\w.+-]+$/.test(m.type)).map(m => ({ id: m.id, type: m.type, name: text(m.name, 200), size: stamp(m.size) }));
+    return s;
+  };
+  VWK.newestFirst = (a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.createdAt - a.createdAt;
+  /* A dog's current stage in each skill is the one from the newest session that set it. */
+  VWK.skillProgress = sessions => {
+    const found = new Map();
+    for (const s of [...sessions].sort(VWK.newestFirst)) for (const k of s.skills) {
+      const id = k.name.toLowerCase(), old = found.get(id);
+      if (!old) found.set(id, { name: k.name, stage: k.stage, last: s.date });
+      else if (!old.stage) old.stage = k.stage;
+    }
+    return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+  };
+  VWK.mediaFile = m => `media/${m.id}.${{ 'image/jpeg': 'jpg', 'video/quicktime': 'mov' }[m.type] || m.type.split('/')[1].replace(/\W/g, '')}`;
+
   VWK.defaultSettings = () => ({ kennel: '', handler: '', category: 'SSD', customShort: '', customLong: '', lastBackup: 0 });
   VWK.cleanSettings = raw => {
     const s = VWK.defaultSettings();
@@ -27,7 +52,7 @@
     return s;
   };
 
-  VWK.makeBackup = (dogs, settings) => JSON.stringify({ app: 'vwk-dogs', format: FORMAT, exportedAt: new Date().toISOString(), dogs, ...(settings ? { settings } : {}) }, null, 1);
+  VWK.makeBackup = (dogs, settings, sessions = []) => JSON.stringify({ app: 'vwk-dogs', format: FORMAT, exportedAt: new Date().toISOString(), dogs, sessions, ...(settings ? { settings } : {}) }, null, 1);
 
   VWK.readBackup = json => {
     let d;
@@ -35,10 +60,12 @@
     if (!d || d.app !== 'vwk-dogs' || !Array.isArray(d.dogs)) throw new Error('That file is not a backup from this app.');
     if (!(d.format <= FORMAT)) throw new Error('That file came from a newer version of the app. Update this one first.');
     const dogs = d.dogs.map(VWK.cleanDog).filter(Boolean);
-    return { dogs, skipped: d.dogs.length - dogs.length, settings: d.settings ? VWK.cleanSettings(d.settings) : null };
+    const has = new Set(dogs.map(x => x.id)), rawSessions = Array.isArray(d.sessions) ? d.sessions : [];
+    const sessions = rawSessions.map(VWK.cleanSession).filter(s => s && has.has(s.dogId));
+    return { dogs, sessions, skipped: d.dogs.length - dogs.length + rawSessions.length - sessions.length, settings: d.settings ? VWK.cleanSettings(d.settings) : null };
   };
 
-  /* Same dog in both places: the most recently edited one wins. */
+  /* For dogs or sessions. Same one in both places: the most recently edited one wins. */
   VWK.planMerge = (current, incoming) => {
     const mine = new Map(current.map(d => [d.id, d])), plan = { added: [], updated: [], kept: [] };
     for (const d of new Map(incoming.map(d => [d.id, d])).values()) {

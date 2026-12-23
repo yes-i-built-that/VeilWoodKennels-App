@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>VWK Dogs</title>
-<meta name="claude:search" content="A dog profile manager for service dog handlers and kennels. Add, edit, search and remove dogs, choose the terminology used in the app, and import or export backups. Sage green, forest green and brown with card-style profiles. Similar to a kennel management or dog training app.">
+<meta name="claude:search" content="A dog training and management app for service dog handlers and kennels. Keep dog profiles, log training sessions with skills, photos and videos, choose the terminology used in the app, and import or export backups. Sage green, forest green and brown with card-style profiles. Similar to a kennel management or dog training app.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -17,14 +17,16 @@
 <body>
 <header class="top">
   <a class="brand" href="#dogs" id="brand"><img src="icons/icon-180.png" alt="" width="36" height="36">VWK Dogs</a>
-  <nav aria-label="Main"><a href="#dogs" data-nav="dogs">Dogs</a><a href="#options" data-nav="options">Options</a></nav>
+  <nav aria-label="Main"><a href="#dogs" data-nav="dogs">Dogs</a><a href="#training" data-nav="training">Training</a><a href="#options" data-nav="options">Options</a></nav>
 </header>
 <main id="main" tabindex="-1"><p class="wrap">Loading your dogs…</p></main>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 <script src="js/config.js"></script>
 <script src="js/data.js"></script>
+<script src="js/zip.js"></script>
 <script src="js/store.js"></script>
+<script src="js/training.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 (() => {
   const $ = id => document.getElementById(id), main = $('main');
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  let dogs = [], settings = VWK.defaultSettings(), query = '', filter = '', toastTimer;
+  let dogs = [], sessions = [], settings = VWK.defaultSettings(), query = '', filter = '', toastTimer;
   const DRAFT = 'vwk-draft';
 
   const paw = '<img class="paw" src="icons/paw.png" alt="">';
@@ -27,6 +27,9 @@
 
   const readDraft = () => { try { return JSON.parse(localStorage.getItem(DRAFT)); } catch { return null; } };
   const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch { /* storage off */ } };
+
+  const of = id => sessions.filter(s => s.dogId === id);
+  const photoType = m => m.type.startsWith('image/');
 
   /* ---------- Dogs list ---------- */
   function cards() {
@@ -60,13 +63,18 @@
     };
     main.innerHTML = `<section class="hero"><div class="photo">${pic(d)}</div><div><h1>${esc(d.name)}</h1>${d.breed ? `<p>${esc(VWK.breedLabel(d))}</p>` : ''}<p class="tags"><span class="patch">${esc(VWK.categoryFor(d, settings).short)}</span>${d.status ? `<span>${esc(d.status)}</span>` : ''}</p>
       <p class="row"><a class="btn light" href="#edit-${d.id}">Edit</a><button class="ghost" id="share">Export</button><button class="ghost" id="remove">Remove</button></p></div></section>
-      <div class="wrap facts">${VWK.sections.map(s => { const rows = s.fields.map(f => [f.label, show(f)]).filter(r => r[1]); return rows.length ? `<section><h2>${s.title}</h2><dl>${rows.map(r => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join('')}</dl></section>` : ''; }).join('')}</div>`;
-    $('share').onclick = () => saveFile(VWK.makeBackup([d]), `${d.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'dog'}.json`);
+      <div class="wrap facts">${VWK.sections.map(s => { const rows = s.fields.map(f => [f.label, show(f)]).filter(r => r[1]); return rows.length ? `<section><h2>${s.title}</h2><dl>${rows.map(r => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join('')}</dl></section>` : ''; }).join('')}</div>${VWK.training.forDog(d)}`;
+    $('share').onclick = async () => {
+      const logs = of(d.id), name = d.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'dog';
+      const pick = logs.length ? await ask(`Export ${d.name}`, 'Would you like to include the training logs, with their photos and videos?', [['profile', 'Profile only'], ['all', 'Include training logs', 'main']]) : 'profile';
+      if (pick) exportData([d], pick === 'all' ? logs : [], null, name);
+    };
     $('remove').onclick = async () => {
-      if (await ask(`Remove ${d.name}?`, `This takes ${d.name}'s profile off this device. Export it first if you may want it later.`, [['', 'Keep'], ['yes', 'Remove', 'danger']]) !== 'yes') return;
-      try { await VWK.store.removeDog(d.id); } catch (e) { return failed(e); }
-      dogs = dogs.filter(x => x.id !== d.id); go('dogs');
-      toast(`${d.name} was removed.`, 'Undo', async () => { try { await VWK.store.saveDog(d); dogs.push(d); route(); } catch (e) { failed(e); } });
+      if (await ask(`Remove ${d.name}?`, `This takes ${d.name}'s profile${of(d.id).length ? ' and training logs' : ''} off this device. Export it first if you may want it later.`, [['', 'Keep'], ['yes', 'Remove', 'danger']]) !== 'yes') return;
+      const logs = of(d.id);
+      try { await VWK.store.removeDog(d.id, logs.map(x => x.id)); } catch (e) { return failed(e); }
+      dogs = dogs.filter(x => x.id !== d.id); sessions = sessions.filter(x => x.dogId !== d.id); go('dogs');
+      toast(`${d.name} was removed.`, 'Undo', async () => { try { await VWK.store.restoreDog(d, logs); dogs.push(d); sessions.push(...logs); route(); } catch (e) { failed(e); } });
     };
   }
 
@@ -79,7 +87,8 @@
     else if (f.type === 'select') c = `<select ${a}>${options(f.options, v)}</select>`;
     else if (f.type === 'breed') c = `<select ${a}>${options([VWK.MIXED, VWK.CUSTOM, ...VWK.breeds], v)}</select>`;
     else if (f.type === 'category') c = `<select ${a}><option value="">Same as app (${esc(VWK.categoryFor(null, settings).short)})</option>${[...Object.keys(VWK.categories), 'CUSTOM'].map(k => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(VWK.categoryFor({ category: k }, settings).short)}</option>`).join('')}</select>`;
-    else c = `<input ${a} type="${f.type}" value="${esc(v)}" autocomplete="off"${f.required ? ' required' : ''}>`;
+    else if (f.type === 'dog') c = `<select ${a} required><option value="">Choose a dog</option>${[...dogs].sort((x, y) => x.name.localeCompare(y.name)).map(d => `<option value="${d.id}"${d.id === v ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>`;
+    else c = `<input ${a} type="${f.type}" value="${esc(v)}" autocomplete="off"${f.type === 'number' ? ' min="0" max="9999" step="1" inputmode="numeric"' : ''}${f.required ? ' required' : ''}>`;
     return `<div class="field${f.type === 'area' ? ' wide' : ''}" id="w-${f.key}"><label for="${id}">${f.label}${f.required ? ' (required)' : ''}</label>${c}</div>`;
   }
   function formView(dog) {
@@ -102,7 +111,7 @@
     $('photo').onchange = async e => {
       const file = e.target.files[0]; e.target.value = ''; if (!file) return;
       busy = true;
-      try { const p = await shrink(file); if (form.isConnected) { photo = p; paint(); keep(); } } catch { toast('That photo could not be opened. Try a JPEG or PNG.'); }
+      try { const p = (await shrink(file, 1000)).toDataURL('image/jpeg', 0.84); if (form.isConnected) { photo = p; paint(); keep(); } } catch { toast('That photo could not be opened. Try a JPEG or PNG.'); }
       busy = false;
     };
     $('nophoto').onclick = () => { photo = ''; paint(); keep(); };
@@ -125,31 +134,48 @@
       go(`dog-${next.id}`); toast(`${next.name} was saved.`);
     };
   }
-  async function shrink(file) {
+  async function shrink(file, max) {
     const url = URL.createObjectURL(file);
     try {
       const img = new Image(); img.src = url; await img.decode();
-      const k = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
-      return c.toDataURL('image/jpeg', 0.84);
+      return c;
     } finally { URL.revokeObjectURL(url); }
   }
 
   /* ---------- Options, export and import ---------- */
-  async function saveFile(data, filename) {
+  async function saveFile(data, filename, type = 'application/json') {
     try {
-      if (window.claude?.use) {
-        const dl = await window.claude.use('downloads');
-        if (!dl) { toast('Exporting is not available in this preview.'); return false; }
-        await dl.save({ filename, data });
-      } else {
-        const file = new File([data], filename, { type: 'application/json' });
-        if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
-        else { const a = document.createElement('a'), u = URL.createObjectURL(file); a.href = u; a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
-      }
+      const file = new File([data], filename, { type });
+      if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+      else { const a = document.createElement('a'), u = URL.createObjectURL(file); a.href = u; a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
       return true;
     } catch (e) { if (e.name !== 'AbortError') toast('The file was not exported.'); return false; }
+  }
+  const mb = n => n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`;
+  /* With photos or videos this makes a .zip. Preparing it can take a while, and iPhones only allow saving straight after a tap, so it asks for a second one. */
+  async function exportData(list, logs, opts, name) {
+    const json = VWK.makeBackup(list, opts, logs), media = logs.flatMap(l => l.media);
+    if (!media.length) return saveFile(json, `${name}.json`);
+    toast('Preparing your photos and videos…');
+    let zip, missing = 0;
+    try {
+      const files = [{ name: 'backup.json', blob: new Blob([json]) }];
+      for (const m of media) { const blob = await VWK.store.media(m.id); if (blob) files.push({ name: VWK.mediaFile(m), blob }); else missing++; }
+      zip = await VWK.makeZip(files);
+    } catch (e) { console.error(e); toast(e.message || 'The export could not be prepared.'); return false; }
+    $('toast').textContent = '';
+    if (await ask('Your export is ready', `It is ${mb(zip.size)}, with photos and videos included.${missing ? ` ${missing} could not be found on this device and are left out.` : ''}`, [['', 'Cancel'], ['yes', 'Save file', 'main']]) !== 'yes') return false;
+    return saveFile(zip, `${name}.zip`, 'application/zip');
+  }
+  async function openBackup(file) {
+    const sig = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+    if (sig[0] !== 0x50 || sig[1] !== 0x4b) return { ...VWK.readBackup(await file.text()), files: new Map(), root: '' };
+    const files = await VWK.readZip(file), main = [...files.keys()].find(k => /(^|\/)backup\.json$/.test(k) && !k.startsWith('__MACOSX'));
+    if (!main) throw new Error('That file is not a backup from this app.');
+    return { ...VWK.readBackup(await (await files.get(main)()).text()), files, root: main.slice(0, -11) };
   }
   function optionsView() {
     const s = settings;
@@ -159,9 +185,10 @@
       <div class="grid"><div class="field"><label for="customShort">Custom short name</label><input id="customShort" name="customShort" maxlength="20" value="${esc(s.customShort)}"></div><div class="field"><label for="customLong">Custom full name</label><input id="customLong" name="customLong" maxlength="80" value="${esc(s.customLong)}"></div>
       <div class="field"><label for="kennel">Kennel or team name</label><input id="kennel" name="kennel" maxlength="80" value="${esc(s.kennel)}"></div><div class="field"><label for="handler">Handler name for new dogs</label><input id="handler" name="handler" maxlength="80" value="${esc(s.handler)}"></div></div>
       <p><button class="main">Save options</button></p></form>
-      <section><h2>Export and import</h2><p>Your dogs are saved only on this device, in this browser. An export is your backup and how you move to another device.</p>
+      <section><h2>Export and import</h2><p>Your dogs and training logs are saved only on this device, in this browser. An export is your backup and how you move to another device.</p>
       <p>Last export: <b>${s.lastBackup ? new Date(s.lastBackup).toLocaleString() : 'none yet'}</b></p>
-      <p class="row"><button id="export"${dogs.length ? '' : ' disabled'}>Export everything</button><label class="btn" for="import">Import a file</label><input class="vh" id="import" type="file" accept=".json,application/json"></p></section></div>`;
+      ${sessions.some(x => x.media.length) ? `<p>Photos and videos in training logs: <b>${mb(sessions.flatMap(x => x.media).reduce((n, m) => n + m.size, 0))}</b>. They are included in the export, which can make it a large file.</p>` : ''}
+      <p class="row"><button id="export"${dogs.length ? '' : ' disabled'}>Export everything</button><label class="btn" for="import">Import a file</label><input class="vh" id="import" type="file" accept=".json,.zip,application/json,application/zip"></p></section></div>`;
     $('set').onsubmit = async e => {
       e.preventDefault();
       const next = VWK.cleanSettings({ ...settings, ...Object.fromEntries(new FormData(e.target)) });
@@ -169,45 +196,58 @@
     };
     $('export').onclick = async () => {
       const n = new Date(), day = [n.getFullYear(), n.getMonth() + 1, n.getDate()].map(x => String(x).padStart(2, '0')).join('-');
-      if (!await saveFile(VWK.makeBackup(dogs, settings), `vwk-dogs-${day}.json`)) return;
+      if (!await exportData(dogs, sessions, settings, `vwk-dogs-${day}`)) return;
       settings = { ...settings, lastBackup: Date.now() };
       try { await VWK.store.saveSettings(settings); } catch (e) { return failed(e); }
       if (location.hash === '#options') optionsView();
     };
     $('import').onchange = async e => {
       const file = e.target.files[0]; e.target.value = ''; if (!file) return;
-      let b; try { b = VWK.readBackup(await file.text()); } catch (err) { return toast(err.message); }
+      let b; try { b = await openBackup(file); } catch (err) { return toast(err.message); }
       if (!b.dogs.length) return toast('There are no dogs in that file.');
-      const p = VWK.planMerge(dogs, b.dogs);
-      const bits = [`${p.added.length} new`, `${p.updated.length} with newer changes`, `${p.kept.length} already up to date here`];
+      const p = VWK.planMerge(dogs, b.dogs), t = VWK.planMerge(sessions, b.sessions);
+      const bits = [`${p.added.length} new`, `${p.updated.length} with newer changes`, `${p.kept.length} already up to date here`, ...(b.sessions.length ? [`${b.sessions.length} training session${b.sessions.length === 1 ? '' : 's'}`] : [])];
       const full = !!b.settings;
       const pick = await ask(`Import ${plural(b.dogs.length)}?`, `${bits.join(', ')}.${b.skipped ? ` ${b.skipped} could not be read and will be skipped.` : ''}${full && dogs.length ? ' Adding keeps your other dogs and options. Replacing removes everything here first and uses the file instead.' : ''}`,
         [['', 'Cancel'], ...(full && dogs.length ? [['replace', 'Replace everything', 'danger']] : []), ['merge', 'Add to my dogs', 'main']]);
       if (!pick) return;
       const replace = pick === 'replace', useSettings = full && (replace || !dogs.length) ? b.settings : null;
+      const logs = replace ? b.sessions : [...t.added, ...t.updated], media = [];
       try {
-        await VWK.store.apply({ dogs: replace ? b.dogs : [...p.added, ...p.updated], settings: useSettings, replace });
-        [dogs, settings] = await Promise.all([VWK.store.dogs(), VWK.store.settings()]);
+        for (const m of logs.flatMap(l => l.media)) { const f = b.files.get(b.root + VWK.mediaFile(m)); if (f) media.push([m.id, (await f()).slice(0, undefined, m.type)]); }
+      } catch (err) { return toast(err.message); }
+      try {
+        await VWK.store.apply({ dogs: replace ? b.dogs : [...p.added, ...p.updated], sessions: logs, media, settings: useSettings, replace });
+        await load();
       } catch (err) { return failed(err); }
       go('dogs'); toast('Import finished.');
     };
   }
 
+  const load = async () => { [dogs, sessions, settings] = await Promise.all([VWK.store.dogs(), VWK.store.sessions(), VWK.store.settings()]); };
+
+  /* What training.js uses from here. */
+  VWK.ui = { $, main, esc, pic, niceDate, go, toast, ask, failed, input, shrink, route, photoType, of,
+    dogs: () => dogs, sessions: () => sessions, settings: () => settings, setSessions: v => { sessions = v; } };
+
   /* ---------- Pages ---------- */
   function route() {
     const h = location.hash.slice(1) || 'dogs', id = h.replace(/^(dog|edit)-/, ''), dog = dogs.find(d => d.id === id);
     if ($('dialog').open) $('dialog').close();
+    VWK.training.leave();
     if (h === 'new') formView(null);
     else if (h === 'options') optionsView();
+    else if (VWK.training.route(h)) { /* drawn by training.js */ }
     else if (h.startsWith('edit-') && dog) formView(dog);
     else if (h.startsWith('dog-') && dog) dogView(dog);
     else listView();
-    document.querySelectorAll('[data-nav]').forEach(a => (a.dataset.nav === 'options') === (h === 'options') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === (h === 'options' ? h : /^(training|log)/.test(h) ? 'training' : 'dogs') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     scrollTo(0, 0); main.focus({ preventScroll: true });
   }
   (async () => {
-    try { [dogs, settings] = await Promise.all([VWK.store.dogs(), VWK.store.settings()]); }
+    try { await load(); }
     catch (e) { console.error(e); main.innerHTML = '<div class="wrap"><h1>Storage is turned off</h1><p>This browser is not letting the app save on this device. Leave private browsing, then open the app again.</p></div>'; return; }
     addEventListener('hashchange', route); route();
+    VWK.store.sweep(VWK.training.draftMedia()).catch(console.error);
   })();
 })();

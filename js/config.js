@@ -61,3 +61,35 @@ VWK.sections = [
   ] }
 ];
 VWK.fields = VWK.sections.flatMap(s => s.fields);
+
+/* ---------- Training logs ---------- */
+VWK.stages = ['Introduced', 'Learning', 'Proofing', 'Reliable', 'Maintenance'];
+/* Suggestions while typing a skill. Anything else can be typed too. */
+VWK.skillIdeas = ['Sit', 'Down', 'Stand', 'Stay', 'Heel', 'Loose leash walking', 'Recall', 'Focus', 'Leave it', 'Drop it',
+  'Place', 'Settle', 'Under', 'Wait at doors', 'Ignoring distractions', 'Deep pressure therapy', 'Grounding',
+  'Tactile stimulation', 'Interrupting behaviors', 'Alerting', 'Retrieve', 'Block', 'Cover', 'Guide to exit'];
+
+/* Skills, photos and custom fields have their own parts of the form. */
+VWK.sessionSections = [
+  { title: 'Session', open: true, fields: [
+    { key: 'dogId', label: 'Dog', type: 'dog', required: true },
+    { key: 'date', label: 'Date', type: 'date', required: true },
+    { key: 'focus', label: 'Session focus', type: 'text' },
+    { key: 'style', label: 'Training style', type: 'select', options: ['Hands-on', 'Narrated', 'Both'] }
+  ] },
+  { title: 'How it went', open: true, fields: [
+    { key: 'result', label: "Handler's call", type: 'select', options: ['Excellent', 'Good', 'Mixed', 'Needs more practice'] },
+    { key: 'mood', label: "Dog's mood", type: 'select', options: ['Focused', 'Happy', 'Calm', 'Excitable', 'Distracted', 'Tired', 'Stubborn', 'Nervous'] },
+    { key: 'distraction', label: 'Distraction level', type: 'select', options: ['None', 'Low', 'Medium', 'High'] },
+    { key: 'notes', label: 'Notes', type: 'area' }
+  ] },
+  { title: 'More details', fields: [
+    { key: 'time', label: 'Start time', type: 'time' },
+    { key: 'minutes', label: 'Length in minutes', type: 'number' },
+    { key: 'location', label: 'Location', type: 'text' },
+    { key: 'handler', label: 'Handler', type: 'text' },
+    { key: 'wentWell', label: 'What went well', type: 'area' },
+    { key: 'nextTime', label: 'Work on next time', type: 'area' }
+  ] }
+];
+VWK.sessionFields = VWK.sessionSections.flatMap(s => s.fields);
